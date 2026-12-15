@@ -1,0 +1,46 @@
+name: Brevo key keep-alive
+
+# Brevo marks API and SMTP keys inactive after 3 months without use (warning
+# mail 2026-12-15, both keys idle since September). Quiet season = no invites
+# and no invoices, so use each key once a month by mailing the admin:
+#   1. BREVO_API_KEY (xkeysib-, same key as send-invoice) -> test mail via the HTTP API
+#   2. Supabase custom SMTP (xsmtpsib-) -> password-reset mail via /auth/v1/recover
+# Secrets: BREVO_API_KEY, KEEPALIVE_EMAIL (must be an existing app account,
+# otherwise Supabase sends nothing and the SMTP key stays idle).
+on:
+  schedule:
+    - cron: "29 7 1 * *" # 1st of every month
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    env:
+      BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+      TO: ${{ secrets.KEEPALIVE_EMAIL }}
+    steps:
+      - name: Check secrets
+        run: |
+          [ -n "$BREVO_API_KEY" ] || { echo "::error::Secret BREVO_API_KEY saknas"; exit 1; }
+          [ -n "$TO" ] || { echo "::error::Secret KEEPALIVE_EMAIL saknas"; exit 1; }
+
+      - name: API key - send test mail
+        run: |
+          body=$(jq -n --arg to "$TO" '{
+            sender: { email: "noreply@hskf.se", name: "Hillareds skytteförening" },
+            to: [{ email: $to }],
+            subject: "Brevo keep-alive (API-nyckel)",
+            textContent: "Månatligt test av Brevo API-nyckeln som send-invoice använder. Inget att göra."
+          }')
+          curl -fsS --retry 3 --retry-delay 30 -X POST "https://api.brevo.com/v3/smtp/email" \
+            -H "api-key: $BREVO_API_KEY" -H "content-type: application/json" \
+            -d "$body" -w "\nHTTP %{http_code}\n"
+
+      - name: SMTP key - trigger password-reset mail
+        run: |
+          # Supabase answers 200 for unknown addresses too, but 500 if the SMTP send fails.
+          curl -fsS --retry 3 --retry-delay 30 -X POST \
+            "https://jjxvgmobigoyzbssknxp.supabase.co/auth/v1/recover" \
+            -H "apikey: sb_publishable_r66dpwZMS57w5DBGtd_rIw_Rm_0o2-1" \
+            -H "content-type: application/json" \
+            -d "$(jq -n --arg e "$TO" '{email: $e}')" -w "\nHTTP %{http_code}\n"
