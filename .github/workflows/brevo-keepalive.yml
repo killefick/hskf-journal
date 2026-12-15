@@ -32,14 +32,14 @@ jobs:
             subject: "Brevo keep-alive (API-nyckel)",
             textContent: "Månatligt test av Brevo API-nyckeln som send-invoice använder. Inget att göra."
           }')
-          curl -fsS --retry 3 --retry-delay 30 -X POST "https://api.brevo.com/v3/smtp/email" \
+          curl -sS --fail-with-body --retry 3 --retry-delay 30 -X POST "https://api.brevo.com/v3/smtp/email" \
             -H "api-key: $BREVO_API_KEY" -H "content-type: application/json" \
             -d "$body" -w "\nHTTP %{http_code}\n"
 
       - name: SMTP key - trigger password-reset mail
         run: |
           # Supabase answers 200 for unknown addresses too, but 500 if the SMTP send fails.
-          curl -fsS --retry 3 --retry-delay 30 -X POST \
+          curl -sS --fail-with-body --retry 3 --retry-delay 30 -X POST \
             "https://jjxvgmobigoyzbssknxp.supabase.co/auth/v1/recover" \
             -H "apikey: sb_publishable_r66dpwZMS57w5DBGtd_rIw_Rm_0o2-1" \
             -H "content-type: application/json" \
